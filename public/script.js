@@ -47,6 +47,13 @@ const wavesurfer = WaveSurfer.create({
     progressColor: '#0D6998',
     url: gymSample,
     interact: false, 
+    barWidth: 4,
+    barGap: 2,
+    barRadius: 2,
+    interact: false, 
+    height: 150,   // canvas height in px
+    barHeight: 1
+
   })
 
 let wsReady = false
@@ -79,29 +86,48 @@ function startVisualSync(player) {
 }
 
 function stopVisualSync() {
-//   cancelAnimationFrame(rafId)
+  cancelAnimationFrame(rafId)
   stopGrainJumpUI()
   rafId = null
 }
 
+
+
+
+
 let grainUiTimer = null
+let grainUiStartedAt = 0
 
-
-function startGrainJumpUI(grainStartTimes, density) {
+function startGrainJumpUI(grainTimes, bufferDuration) {
   clearInterval(grainUiTimer)
+  if (!grainTimes.length || !bufferDuration) return
 
-  let i = 0
-  const ms = 1000 / density  // one jump per grain
+  // sync jumps to the *output* timeline so the scrubber wraps with the audio loop
+  const times = grainTimes.slice().sort((a, b) => a - b)
+  const lastGrain = times[times.length - 1]
+  grainUiStartedAt = Tone.now()
 
   grainUiTimer = setInterval(() => {
-    if (!wsReady || !grainStartTimes.length) return
+    if (!wsReady || !times.length) return
 
-    const t = grainStartTimes[i % grainStartTimes.length]
-    // jump the progress bar
-    wavesurfer.seekTo(t / wavesurfer.getDuration())
+    const elapsed = (Tone.now() - grainUiStartedAt) % bufferDuration
 
-    i++
-  }, ms)
+    // past the last grain start: keep moving with audio instead of freezing until wrap
+    let seekTime
+    if (elapsed >= lastGrain) {
+      seekTime = elapsed
+    } else {
+      let idx = 0
+      for (let j = 0; j < times.length; j++) {
+        if (times[j] <= elapsed) idx = j
+        else break
+      }
+      seekTime = times[idx]
+    }
+
+    // use playing buffer duration (not wavesurfer's original file length)
+    wavesurfer.seekTo(Math.min(seekTime / bufferDuration, 1))
+  }, 40)
 }
 
 function stopGrainJumpUI() {
@@ -131,6 +157,12 @@ function startAudio() {
     if (!audioContextStarted) {
         Tone.start(); // This resumes the audio context
         audioContextStarted = true;
+        const button = document.getElementById("clickPlay");
+        button.classList.add("fade-out");
+        button.addEventListener("animationend", () => {
+            button.style.opacity = "0";
+            button.setAttribute("disabled", "");
+          }, { once: true });
     }
     // Your audio code here
     console.log("Audio context started");
@@ -138,25 +170,65 @@ function startAudio() {
     createAudioGrain(input_file, "output.mp3", input_grain_size, input_density, input_jitter);
 }
 
-function fadeOutAndDispose(player, gain, fade = 0.5) {
+function fadeOutAndDispose(player, gain, fade = 0.25) {
   if (!player || !gain) return;
 
   const t = Tone.now();
+  // exponentialRampTo cannot hit 0 — use a tiny floor, then mute
+  const floor = 0.0001;
   gain.gain.cancelAndHoldAtTime(t);
-  gain.gain.setValueAtTime(gain.gain.value, t);
-  gain.gain.rampTo(0, fade, t);
+  if (gain.gain.value > floor) {
+    gain.gain.exponentialRampTo(floor, fade, t);
+  }
+  gain.gain.setValueAtTime(0, t + fade);
 
   player.stop(t + fade);
 
-  // dispose slightly after stop
   Tone.getContext().setTimeout(() => {
     player.dispose();
     gain.dispose();
-  }, (fade + 0.01) * 1000);
+  }, (fade + 0.05) * 1000);
   stopVisualSync();
-  console.log("fading player", player, "gain", gain, "gain.value", gain.gain.value);
-
 }
+
+function fadeInGain(gain, target = 0.8, fade = 0.25) {
+  if (!gain) return;
+  const t = Tone.now();
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampTo(Math.max(target, 0.0001), fade, t);
+}
+
+function startReactiveOpacity(analyser) {
+    cancelAnimationFrame(rafId);
+    const el = document.querySelector('#waveform'); // or .audio-container
+
+    const gate = 0.10;       // ignore RMS below this
+    const sensitivity = 100;   // how hard loudness pushes opacity
+    const minOpacity = 0.1;
+    const maxOpacity = 1;
+    const attack = 1;     // rise speed (0..1 per frame)
+    const release = 0.05;    // fall speed — lower = smoother
+
+    let smoothed = minOpacity;
+
+    const tick = () => {
+      const data = analyser.getValue();
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      let rms = Math.sqrt(sum / data.length);
+
+      if (rms < gate) rms = 0;
+
+      const target = minOpacity + Math.min(rms * sensitivity, 1) * (maxOpacity - minOpacity);
+      const coeff = target > smoothed ? attack : release;
+      smoothed += (target - smoothed) * coeff;
+
+      el.style.opacity = smoothed;
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
 
     //input_file - location
     //output_fules - string
@@ -169,14 +241,7 @@ function fadeOutAndDispose(player, gain, fade = 0.5) {
 
         // startAudio();
 
-        //check if player is already playing
-        if (current_player && current_gain){
-           const oldPlayer = current_player;
-            const oldGain = current_gain;
-            current_player = null;
-            current_gain = null;
-            fadeOutAndDispose(oldPlayer, oldGain, 1);
-        }
+
         
 
         // Access the array data AFTER the file is loaded
@@ -215,9 +280,8 @@ function fadeOutAndDispose(player, gain, fade = 0.5) {
         //windowFunction[i] = 0.54 - 0.46 * cos(2*PI*i/samplesPerGrain);
         var window = new Float32Array(samples_per_grain);
         for (let j = 0; j < samples_per_grain; j++){
-            window[j] = 0.54 - 0.46 * Math.cos(2*Math.PI*j / samples_per_grain);
+            window[j] = 0.5 * (1 - Math.cos((2 * Math.PI * j) / (samples_per_grain - 1 || 1)));
         }
-        // console.log("window length:", window.length);
 
         
         //grains total
@@ -226,6 +290,7 @@ function fadeOutAndDispose(player, gain, fade = 0.5) {
 
         //init grain start
         var position = 0;
+        grainStartTimes.length = 0;
 
         for (let i = 0; i < grains_total; i++){
             var random_offset = (Math.random() - 0.5) * 2*jitter * grain_spacing; 
@@ -243,9 +308,10 @@ function fadeOutAndDispose(player, gain, fade = 0.5) {
 
             //extract grain from input
             let grain = audioArray.slice(grain_start, grain_start + samples_per_grain);
-            grainStartTimes.push(grain_start / sampleRate)
+            // output placement time (not jittered source read) — drives scrubber
+            grainStartTimes.push(position / sampleRate)
 
-            //apply hamming window (if possible)
+            // apply Hann window
             for (let k = 0; k < grain.length; k++) {
                 grain[k] = grain[k] * window[k];
             }
@@ -263,39 +329,58 @@ function fadeOutAndDispose(player, gain, fade = 0.5) {
 
         // console.log("Output array:", output);
         
-        //find peak value
-        let peak = output[0];
-        for (let ii = 1; ii < output.length; ii++){
-            if (output[ii] > peak){
-                peak = output[ii];
+        // abs peak — positive-only peak can leave |sample| > 1 after scale
+        let peak = 0;
+        for (let ii = 0; ii < output.length; ii++){
+            const a = Math.abs(output[ii]);
+            if (a > peak) peak = a;
+        }
+
+        console.log("Peak value:", peak);
+
+        if (peak > 0) {
+            const scale = 0.8 / peak;
+            for (let ii = 0; ii < output.length; ii++) {
+                output[ii] *= scale;
             }
         }
 
+        // drop quiet tail so loop doesn't sit on silence before restarting
+        const silenceThresh = 0.001;
+        let end = output.length - 1;
+        while (end > 0 && Math.abs(output[end]) < silenceThresh) end--;
+        // keep a tiny pad so the last Hann edge isn't hard-clipped
+        end = Math.min(output.length, end + 2);
+        if (end < output.length) {
+            output = output.subarray(0, end);
+        }
+        // drop grain markers past trimmed length
+        const trimmedDur = output.length / sampleRate;
+        while (grainStartTimes.length && grainStartTimes[grainStartTimes.length - 1] >= trimmedDur) {
+            grainStartTimes.pop();
+        }
 
-        // console.log("Peak value:", peak);
-
-        //normalize
-        if (peak > 0) {
-            output = output.map(sample => (sample / peak) * 0.8);
-        } 
-
-        // console.log("Output length:", output.length);
-        // console.log("Sample rate:", sampleRate);
-        // console.log("Duration (seconds):", output.length / sampleRate);
-        // console.log("First 10 samples:", output.slice(0, 10));
-        // console.log("Last 10 samples:", output.slice(-10));
-        // console.log("Has NaN:", output.some(isNaN));
+                //check if player is already playing
+                if (current_player && current_gain){
+                    const oldPlayer = current_player;
+                     const oldGain = current_gain;
+                     current_player = null;
+                     current_gain = null;
+                     fadeOutAndDispose(oldPlayer, oldGain, 1);
+                 }
 
         const newBuffer = Tone.Buffer.fromArray(output, sampleRate);
-        current_gain = new Tone.Gain(0.8).toDestination();
+        current_gain = new Tone.Gain(0).toDestination();
+        const current_analyser = new Tone.Analyser("waveform", 256);
+        startReactiveOpacity(current_analyser);
         current_player = new Tone.Player(newBuffer).connect(current_gain);
-        // current_player.loop = true;
-        // waveform = Tone.Waveform;
-        // console.log('waveform data',waveform);
+        current_gain.connect(current_analyser); 
         current_player.loop = true;
         current_player.start();
+        fadeInGain(current_gain, 0.8, 0);
         console.log('audio playing');
-        startGrainJumpUI(grainStartTimes, density);
+        const bufferDuration = output.length / sampleRate;
+        startGrainJumpUI(grainStartTimes, bufferDuration);
 
         //startVisualSync(current_player); //straight fwd visualization 
 
@@ -367,6 +452,7 @@ const rotateKnob = (e) =>{
 //main call function
 function main(){
     let isPlaying = false;
+    let unlocked = false;
     const icon = document.getElementById("playPauseIcon")
     //set grain size to max value for init
     document.getElementById("text_1").innerHTML = 100;
@@ -374,25 +460,46 @@ function main(){
     document.getElementById("text_2").innerHTML = 100;
     document.getElementById("pointer_2").style.transform = 'rotate(-135deg)';
     const btn = document.getElementById("playPauseBtn");
+    icon.src = "/assets/play_button.svg";
+
+    // first user gesture: unlock audio + show pause
+    const button = document.getElementById("clickPlay");
+        button.addEventListener("click", () => {
+        button.classList.add("fade-out");
+        button.addEventListener("animationend", () => {
+            button.style.opacity = "0";
+            button.setAttribute("disabled", "");
+          }, { once: true });
+        
+    });
 
 
-
-    //call mouse actions
-    document.addEventListener('click', startAudio, { once: true });
-    isPlaying = true;
+    document.addEventListener('click', () => {
+        unlocked = true;
+        startAudio();
+        isPlaying = true;
+        icon.src = "/assets/pause_button.svg";
+    }, { once: true });
 
     sliderRotate();
     document.addEventListener("mousemove", rotateKnob);
     document.addEventListener("mouseup", async (e) => {
-        if (e.target.closest("#playPauseBtn")) return; 
+        if (e.target.closest("#playPauseBtn")) return;
 
+        const wasRotating = isRotating;
         isRotating = false;
+        // only rebuild after a knob drag — bare mouseups were stacking buffers
+        if (!wasRotating || !unlocked) return;
+
         console.log("mouseup -> rebuilding grains");
         createAudioGrain(getNewAudioFile(), gymSample, current_grain_size, current_density, current_jitter);
     });
     //
-    //watch for play-pause
+    //watch for play-pause (skip if this same click is the unlock click)
+
     btn.addEventListener("click", async () => {
+        if (!unlocked) return;
+
         if (isPlaying === true) { 
             isPlaying = false;
             const p = current_player;
@@ -400,15 +507,17 @@ function main(){
             current_player = null;
             current_gain = null;
             fadeOutAndDispose(p,g, 1);
-            // await Tone.getContext().rawContext.suspend();
             icon.src = "/assets/play_button.svg"
-            
         }
         else {
             isPlaying = true;
             createAudioGrain(getNewAudioFile(), gymSample, current_grain_size, current_density, current_jitter);
             icon.src = "/assets/pause_button.svg"
         }
+
+
+
+
 
     console.log("AUDIO PAUSE BUTTON HIT");
     });

@@ -1,41 +1,110 @@
 body { 
-    background-color: silver;
+
+    background-color: white;
     opacity: 100%;
     font-family: Sackers Gothic Medium AT;
     color: rgb(255, 255, 255);
     text-shadow: 0 4px 8px -4px rgba(0, 0, 0, 0.124);
-      margin: 0;
     padding: 0;
     width: 100%;
     height: 100%;
+    
   }
 
-.video-bg {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  z-index: -1; /* remove if you want it on top */
+
+  .video-bg {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    z-index: -1;
+  }
+  
+  #myVideo {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vw;
+    height: 56.25vw;         /* 16:9 */
+    min-height: 100vh;
+    min-width: 177.78vh;     /* Added missing 'vh' unit */
+    transform: translate(-50%, -50%);
+    border: 0;
+    display: block;
+  }
+
+.title {
+  margin-top: clamp(60px,10vh,25%);
+  filter: blur(0.75px);
+  opacity: 90%;
 }
 
-#myVideo {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 100vw;
-  height: 56.25vw;      /* 16:9 */
-  min-height: 100vh;
-  min-width: 177.77; 
-  transform: translate(-50%, -50%);
-  border: 0;
+#clickPlay {
+  margin-bottom: 80px;
+  border: none;
+  background: none;
+  font-family: Sackers Gothic Medium AT;
+  color: rgb(255, 255, 255);
+  text-shadow: 0 4px 8px -4px rgba(0, 0, 0, 0.124);
+  animation-timing-function: ease-out;
+	animation-duration: 1.5s;
+  font-size: clamp(16px, 1.5vw, 30px) !important;
+  filter: blur(0.75px);
+}
 
+#clickPlay {
+  margin-bottom: 20px;
+  border: none;
+  background: none;
+  font-family: "Sackers Gothic Medium AT", sans-serif;
+  color: rgb(255, 255, 255);
+  text-shadow: 0 4px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
 
-  border: 0;
-  display: block; /* kills inline iframe gap */
+#clickPlay::before {
+  content: " ";
+  animation: leftBrackets 2.5s infinite alternate;
+}
+
+#clickPlay::after {
+  content: "  ";
+  animation: rightBrackets 2.5s infinite alternate;
+}
+
+@keyframes leftBrackets {
+  0%   { content: " "; }
+  33%  { content: "[ ";  }
+  66%  { content: "[ [ "; }
+  100% { content: "[ [ [ "; }
+}
+
+@keyframes rightBrackets {
+  0%   { content: " "; }
+  33%   { content: " ]"; }
+  66%  { content: " ] ]"; }
+  100% { content: " ] ] ]"; }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.fade-out {
+  animation-name: fadeOut;
+  animation-duration: 5s;
 }
 
 .audio-container {
     width: 50vw;
-    height: 40vh;
+    height: 20vh;
     display: flex;
     justify-self: center;
     justify-content: center;
@@ -48,9 +117,13 @@ body {
 }
 
 #waveform {
-    width: 50%;
+    width: 100%;
     height: 50%;
     align-self: center;
+    opacity: 0%;
+    animation-timing-function: ease-in;
+	  animation-duration: 3s;
+    filter: blur(3px);
     
 }
 
@@ -71,6 +144,7 @@ body {
   #knob_1 {
     justify-self: center;
     justify-content: center; /* right side */
+    
   }
   
   #knob_2 {
@@ -96,20 +170,24 @@ body {
   }
 
 .knob_title p {
+    font-size: clamp(16px, 1.2vw, 22px);
     display: flex;
     flex-direction: column-reverse;
     /* align-items: center; */
     text-align: center; 
     /* margin-bottom: 0rem;  */
     margin-top: 0rem;
+    user-select: none
     
 }
   
 
 .slider {
-    width: 10vw;
-    height: 10vw;
-    min-width: 100px;
+    width: clamp(168px, 10vw, 200px);
+    height: clamp(168px, 10vw, 200px);
+    /* width: 10vw;
+    height: 10vw; */
+    /* min-width: 100px; */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -117,9 +195,10 @@ body {
 }
 
 .knob {
-    width: 8.5vw;
-    height: 8.5vw;
-    /* min-width: 0; */
+    width: clamp(143px, 8.5vw, 200px);
+    height: clamp(143px,8.5vw, 200px);
+    /* width: 8.5vw;
+    height: 8.5vw; */
     background: rgb(165, 165, 165);
     border-radius: 50%;
     position: absolute;
@@ -132,8 +211,11 @@ body {
 
 }
 .knob .rotator {
-    width: 8vw;
-    height: 8vw;
+    /* width: 8vw;
+    height: 8vw; */
+    font-size: clamp(16px, 1.2vw, 22px);
+    width: clamp(134px, 8vw, 200px);
+    height: clamp(134px,8vw, 200px);
     /* min-width: 80px; */
     background: rgb(235,235,235);
     border-radius: 50%;
@@ -144,8 +226,10 @@ body {
     z-index: 1;
 }
 .knob .text { 
-    width: 1vw;
-    height: 1vw;
+    /* width: 1vw;
+    height: 1vw; */
+    width: clamp(17px, 1vw, 200px);
+    height: clamp(17px,1vw, 200px);
     min-width: 10px;
     margin: 0px 15px;
     font-size: 1.5vw;
@@ -154,50 +238,63 @@ body {
     align-items: center;
     justify-content: center;
     margin-left: 40%;
+
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-.pointer{
-    
-    /* width: 8vw;
-    height: 1vw; */
-    /* min-width: 100px; */
-
-    position: absolute;
-    /* background: blue; */
-    width: 4vw;
-    height: 20px;
-    top: calc(50% - 10px);
-    left: 0;
-    /* z-index: 1; */
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    transform-origin: 4.25vw 10px;
-    transform: rotate(-45deg);
+.pointer {
+  position: absolute;
+  /* Match the full width of .knob so 50% 50% is the exact center */
+  width: clamp(143px, 8.5vw, 200px);
+  height: clamp(20px, 1.5vw, 30px);
+  
+  /* Center vertically inside .knob */
+  top: 50%;
+  left: 0;
+  margin-top: calc(clamp(20px, 1.5vw, 30px) / -2);
+  
+  /* Rotate around the exact center of the knob */
+  transform-origin: 50% 50%;
+  transform: rotate(-45deg) scale(1.2);
+  
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  pointer-events: none; /* Prevents blocking knob drag events */
 }
+
 .pointer span {
-    font-size: 1.5vw;
-    min-height: 20px;
-    transform: rotate(180deg)
-    translateX(0.4vw);
-    color: black;
+  /* Scale font-size with the same clamp ratio as the knob */
+   font-size: clamp(24px, 1.5vw, 34px);
+  line-height: 1;
+  color: black;
+    /* Adjust translateX slightly if it overlaps the knob border too much */
+  transform: rotate(180deg) translateX(25%);
+  line-height: 1;
+  color: black;
+  
+  /* Point outward from the edge and nudge slightly outside the border */
+  transform: rotate(180deg) translateX(25%);
+}
 
+.text{
+  font-size: clamp(22px, 1.5vw, 36px) !important;
 }
 
 #playPauseBtn {
   background: none;
   border: none;
   padding: 0;
-  outline: none; /* fallback */
+  outline: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   align-content: center;
   max-height: 10%;
+
 }
 
-#playPauseBtn:hover {
-  background-image: url("public/assets/pause_button.svg");
-}
+
 
 
